@@ -1,0 +1,57 @@
+{
+  "schema_version": "4.0.0",
+  "last_updated": "2026-12-06T07:45:00Z",
+  "target_domains": [
+    "acme-security.example"
+  ],
+  "assets": [
+  ],
+  "baselines": [
+    {
+      "id": "bsl-001",
+      "label": "Initial Production Baseline",
+      "created_at": "2026-12-01T09:05:00Z",
+      "assets": {
+        "acme-security.example": {
+          "hostname": "acme-security.example",
+          "ip_addresses": [
+            "198.51.100.10"
+          ],
+          "open_ports": [
+            80,
+            443
+          ],
+          "http_status": 200,
+          "tls_protocol": "TLSv1.3"
+        },
+        "api.acme-security.example": {
+          "hostname": "api.acme-security.example",
+          "ip_addresses": [
+            "198.51.100.24"
+          ],
+          "open_ports": [
+            443
+          ],
+          "http_status": 200,
+          "tls_protocol": "TLSv1.3"
+        }
+      }
+    }
+  ],
+  "change_events": [
+  ],
+  "findings": [
+  ],
+  "scope_config": {
+    "blacklist_patterns": [
+      "(?i)(logout|signout|disconnect)",
+      "(?i)^internal\\."
+    ],
+    "allow_private_ips": false,
+    "max_depth": 2
+  },
+  "pipeline_runs": [
+  ],
+  "nuclei_templates": [
+  ]
+}
