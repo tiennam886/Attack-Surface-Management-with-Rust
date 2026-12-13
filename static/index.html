@@ -1,0 +1,1021 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rust EASM — Event-Driven External Attack Surface Management</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --critical: #ef4444;
+      --high: #f97316;
+      --medium: #eab308;
+      --low: #22c55e;
+      --info: #64748b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { font-size: 1.15rem; font-weight: 700; }
+    .brand span {
+      font-size: 0.75rem;
+      background: #0ea5e922;
+      color: var(--accent);
+      border: 1px solid #0ea5e955;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, .file-btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    button:hover, .file-btn:hover { border-color: var(--accent); }
+    button.primary {
+      background: #0284c7;
+      border-color: #0ea5e9;
+      font-weight: 600;
+    }
+    button.primary:hover { background: #0369a1; }
+    main { max-width: 1280px; margin: 0 auto; padding: 24px; }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .kpi-label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-value { font-size: 1.75rem; font-weight: 700; margin-top: 4px; }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+    .tab {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      padding: 10px 16px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+    .card h2 { font-size: 1rem; margin-bottom: 12px; }
+    .card-sub { font-size: 0.82rem; color: var(--muted); margin-bottom: 12px; }
+    .form-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
+    .form-row:last-child { margin-bottom: 0; }
+    label.inline { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--muted); }
+    input[type="text"], select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 0.9rem;
+      min-width: 220px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+    .sev-critical { background: #ef444422; color: var(--critical); border: 1px solid #ef444455; }
+    .sev-high { background: #f9731622; color: var(--high); border: 1px solid #f9731655; }
+    .sev-medium { background: #eab30822; color: var(--medium); border: 1px solid #eab30855; }
+    .sev-low { background: #22c55e22; color: var(--low); border: 1px solid #22c55e55; }
+    .sev-info { background: #64748b22; color: #cbd5e1; border: 1px solid #64748b55; }
+    .pill {
+      display: inline-block;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-size: 0.75rem;
+      margin: 2px 3px 2px 0;
+    }
+    textarea {
+      width: 100%;
+      min-height: 150px;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      resize: vertical;
+      margin-bottom: 10px;
+    }
+    .target-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 8px;
+      max-height: 170px;
+      overflow-y: auto;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      margin: 10px 0;
+    }
+    .target-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.83rem;
+      color: var(--text);
+    }
+    .card-sub {
+      font-size: 0.84rem;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+    .filter-bar input[type="text"], .filter-bar select {
+      min-width: 180px;
+      padding: 6px 10px;
+      font-size: 0.84rem;
+    }
+    .count-badge {
+      font-size: 0.78rem;
+      color: var(--accent);
+      margin-left: auto;
+      font-weight: 600;
+    }
+    .trace-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.75rem;
+      color: var(--muted);
+      max-height: 110px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+    .status-bar {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    #toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: var(--surface-2);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      display: none;
+      z-index: 100;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>Rust EASM Workbench</h1>
+      <span>Pure-Rust Event Bus · No Auth · JSON Persistence</span>
+    </div>
+    <div class="toolbar">
+      <button onclick="reloadJson()">Reload JSON</button>
+      <button onclick="saveJson()">Save JSON</button>
+      <button onclick="exportJson()">Export JSON</button>
+      <label class="file-btn">
+        Import JSON
+        <input type="file" id="importInput" accept="application/json,.json" style="display:none" onchange="importJson(event)" />
+      </label>
+    </div>
+  </header>
+
+  <main>
+    <div class="status-bar">
+      <span id="lastUpdated">Last updated: —</span>
+      <span id="targetDomains">Target domains: —</span>
+    </div>
+
+    <section class="kpis">
+      <div class="kpi">
+        <div class="kpi-label">Discovered Assets</div>
+        <div class="kpi-value" id="kpiAssets">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Baselines</div>
+        <div class="kpi-value" id="kpiBaselines">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Change / Drift Events</div>
+        <div class="kpi-value" id="kpiChanges">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Open Exposures</div>
+        <div class="kpi-value" id="kpiOpenFindings">0</div>
+      </div>
+    </section>
+
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('discovery', this)">1. Event-Bus Discovery &amp; Inventory</button>
+      <button class="tab" onclick="switchTab('monitoring', this)">2. Continuous Monitoring &amp; Drift</button>
+      <button class="tab" onclick="switchTab('exposure', this)">3. Exposure &amp; Vulnerability ID</button>
+    </div>
+
+    <!-- Pillar 1: Event-Bus Asset Discovery & Presets -->
+    <section id="tab-discovery" class="panel active">
+      <div class="card">
+        <h2>Recursive Event-Bus Pipeline (BBOT-Style Presets &amp; Scope)</h2>
+        <p class="card-sub">
+          Dispatches events across a <code>tokio::sync::mpsc</code> worker pool, combining 6 passive OSINT/CT sources (crt.sh, CertSpotter, HackerTarget, AlienVault OTX, Anubis, Wayback) with active DNS/HTTP probing and regex blacklist filtering.
+        </p>
+        <div class="form-row">
+          <input type="text" id="pipelineDomain" placeholder="Target domain (e.g. example.com)" />
+          <select id="pipelinePreset">
+            <option value="full-audit">Preset: full-audit (Discovery + Ports/TLS + Drift)</option>
+            <option value="quick-discovery">Preset: quick-discovery (DNS + Subdomains + HTTP)</option>
+            <option value="tls-exposure">Preset: tls-exposure (Root Host + Ports/Exposure)</option>
+          </select>
+          <select id="pipelineMode">
+            <option value="hybrid">Mode: Hybrid (Passive OSINT + Wordlist)</option>
+            <option value="passive">Mode: Passive Only (crt.sh, OTX, Wayback, Anubis, HackerTarget, CertSpotter)</option>
+            <option value="active">Mode: Active Only (Wordlist Brute-force)</option>
+          </select>
+          <input type="text" id="pipelineWordlist" placeholder="Optional prefixes: api,dev,portal" />
+          <button class="primary" onclick="runPipeline()">Run Event-Bus Pipeline</button>
+        </div>
+        <div class="form-row">
+          <input type="text" id="scopeBlacklist" placeholder="Regex blacklist (comma-separated)" style="min-width:340px" />
+          <select id="scopeMaxDepth" style="min-width:140px">
+            <option value="1">Max Depth: 1</option>
+            <option value="2" selected>Max Depth: 2</option>
+            <option value="3">Max Depth: 3</option>
+          </select>
+          <label class="inline">
+            <input type="checkbox" id="scopeAllowPrivate" />
+            Allow Private / RFC1918 IPs
+          </label>
+          <button onclick="saveScope()">Save Scope</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>External Asset Inventory</h2>
+        <div class="filter-bar">
+          <select id="filterApexDomain" onchange="renderAssetsTable()">
+            <option value="">All Apex Domains</option>
+          </select>
+          <select id="filterSubdomainCluster" onchange="renderAssetsTable()">
+            <option value="">All Subdomain Clusters</option>
+          </select>
+          <input type="text" id="filterSubdomainSearch" placeholder="Filter subdomain / cluster (e.g. api, staging, -db)" oninput="renderAssetsTable()" />
+          <button onclick="clearDiscoveryFilters()">Clear Filters</button>
+          <span class="count-badge" id="assetsFilterCount">0 / 0 assets</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Hostname</th>
+              <th>Type</th>
+              <th>IP Addresses</th>
+              <th>Open Ports</th>
+              <th>HTTP / Tech Stack</th>
+              <th>TLS Posture</th>
+              <th>Discovery Sources</th>
+            </tr>
+          </thead>
+          <tbody id="assetsBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Recent Event-Bus Pipeline Runs</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Started</th>
+              <th>Target &amp; Preset</th>
+              <th>Metrics</th>
+              <th>Event Trace</th>
+            </tr>
+          </thead>
+          <tbody id="pipelineRunsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Pillar 2: Continuous Monitoring -->
+    <section id="tab-monitoring" class="panel">
+      <div class="card">
+        <h2>Baseline Snapshot &amp; Drift Detection (CipherRun &amp; Certstream Pattern)</h2>
+        <div class="form-row">
+          <input type="text" id="baselineLabel" placeholder="Baseline label (e.g. Weekly Prod Snapshot)" />
+          <button class="primary" onclick="createBaseline()">Capture Baseline</button>
+          <button onclick="runDriftCheck()">Run Drift Check</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Change &amp; Drift Events Timeline</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Severity</th>
+              <th>Type</th>
+              <th>Asset</th>
+              <th>Summary &amp; Details</th>
+            </tr>
+          </thead>
+          <tbody id="changesBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Pillar 3: Exposure & Vulnerability Identification -->
+    <section id="tab-exposure" class="panel">
+      <div class="card">
+        <h2>Run Port, TLS &amp; Misconfiguration Scan (RustScan + TLSferret + RustGuard Pattern)</h2>
+        <div class="form-row">
+          <select id="scanHostnameSelect"></select>
+          <input type="text" id="scanPorts" placeholder="Custom ports (optional, e.g. 22,80,443,5432)" />
+          <button class="primary" onclick="runExposureScan()">Scan Exposures</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Import Nuclei YAML Template (Rapid New-CVE Scanning)</h2>
+        <p class="card-sub">
+          Paste a Nuclei HTTP YAML template (or upload a <code>.yaml</code>/<code>.yml</code> file) to persist it in JSON and run targeted checks against selected domains or subdomains.
+        </p>
+        <textarea id="nucleiYamlInput" placeholder="id: custom-cve-check&#10;info:&#10;  name: Sample Vulnerability Check&#10;  author: sec-team&#10;  severity: high&#10;http:&#10;  - method: GET&#10;    path:&#10;      - &quot;{{BaseURL}}/.env&quot;&#10;    matchers-condition: and&#10;    matchers:&#10;      - type: status&#10;        status: [200]&#10;      - type: word&#10;        words: [&quot;APP_KEY=&quot;]"></textarea>
+        <div class="form-row">
+          <button class="primary" onclick="importNucleiYaml()">Import YAML Template</button>
+          <label class="file-btn">
+            Upload .yaml / .yml
+            <input type="file" id="nucleiFileInput" accept=".yaml,.yml,text/yaml" style="display:none" onchange="importNucleiFile(event)" />
+          </label>
+          <button onclick="loadSampleNucleiYaml()">Load Sample CVE YAML</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Targeted Nuclei Template Scan (Select Templates &amp; Domains/Subdomains)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:36px">Use</th>
+              <th>Template ID &amp; Name</th>
+              <th>Severity</th>
+              <th>Tags / CVE</th>
+              <th>Requests</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="nucleiTemplatesBody"></tbody>
+        </table>
+
+        <div style="margin-top:16px">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <strong style="font-size:0.88rem">Select Target Domains / Subdomains from Inventory:</strong>
+            <div style="display:flex; gap:8px;">
+              <button onclick="selectAllNucleiTargets(true)">Select Visible</button>
+              <button onclick="selectAllNucleiTargets(false)">Clear Visible</button>
+            </div>
+          </div>
+          <div class="filter-bar" style="margin-bottom:8px;">
+            <select id="nucleiTargetApexFilter" onchange="renderNucleiTargetsGrid()">
+              <option value="">All Apex Domains</option>
+            </select>
+            <input type="text" id="nucleiTargetSearchFilter" placeholder="Filter target subdomain / cluster (e.g. api, staging)" oninput="renderNucleiTargetsGrid()" />
+          </div>
+          <div id="nucleiTargetsGrid" class="target-grid"></div>
+          <div class="form-row">
+            <input type="text" id="nucleiCustomTargets" placeholder="Optional extra targets (comma-separated, e.g. api.example.com,https://app.example.com)" style="flex:1; min-width:300px" />
+            <button class="primary" onclick="runNucleiScan()">Run Nuclei Template Scan</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Identified Exposures &amp; CVEs</h2>
+        <div class="filter-bar">
+          <select id="filterFindingTemplate" onchange="renderFindingsTable()">
+            <option value="">All Findings (Nuclei + Port/Config)</option>
+          </select>
+          <select id="filterFindingSeverity" onchange="renderFindingsTable()">
+            <option value="">All Severities</option>
+            <option value="critical">Critical</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+            <option value="info">Info</option>
+          </select>
+          <input type="text" id="filterFindingSearch" placeholder="Search asset, title, CVE, evidence..." oninput="renderFindingsTable()" />
+          <button onclick="clearFindingsFilters()">Clear Filters</button>
+          <span class="count-badge" id="findingsFilterCount">0 / 0 findings</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Severity</th>
+              <th>Asset</th>
+              <th>Finding</th>
+              <th>Evidence &amp; Remediation</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="findingsBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast"></div>
+
+  <script>
+    let currentState = null;
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      setTimeout(() => { el.style.display = 'none'; }, 3200);
+    }
+
+    function switchTab(name, btn) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-' + name).classList.add('active');
+    }
+
+    async function fetchState() {
+      const res = await fetch('/api/state');
+      currentState = await res.json();
+      render();
+    }
+
+    function render() {
+      if (!currentState) return;
+      document.getElementById('lastUpdated').textContent = 'Last updated: ' + new Date(currentState.last_updated).toLocaleString();
+      document.getElementById('targetDomains').textContent = 'Target domains: ' + (currentState.target_domains.join(', ') || 'None');
+      document.getElementById('kpiAssets').textContent = currentState.assets.length;
+      document.getElementById('kpiBaselines').textContent = currentState.baselines.length;
+      document.getElementById('kpiChanges').textContent = currentState.change_events.length;
+      document.getElementById('kpiOpenFindings').textContent = currentState.findings.filter(f => f.status === 'open').length;
+
+      if (currentState.scope_config) {
+        document.getElementById('scopeBlacklist').value = (currentState.scope_config.blacklist_patterns || []).join(', ');
+        document.getElementById('scopeAllowPrivate').checked = !!currentState.scope_config.allow_private_ips;
+        document.getElementById('scopeMaxDepth').value = String(currentState.scope_config.max_depth || 2);
+      }
+
+      populateFilterDropdowns();
+      renderAssetsTable();
+
+      // Pipeline runs table
+      const runsBody = document.getElementById('pipelineRunsBody');
+      runsBody.innerHTML = (currentState.pipeline_runs || []).map(r => `
+        <tr>
+          <td><small>${new Date(r.started_at).toLocaleString()}</small></td>
+          <td><strong>${escapeHtml(r.target_domain)}</strong><br><span class="pill">${escapeHtml(r.preset)}</span> <span class="pill">${escapeHtml(r.discovery_mode || 'hybrid')}</span></td>
+          <td>
+            <span class="pill">Passive Found: ${r.passive_subdomains_found ?? 0}</span>
+            <span class="pill">Events: ${r.events_processed}</span>
+            <span class="pill">Assets: ${r.assets_discovered}</span>
+            <span class="pill">Findings: ${r.findings_identified}</span>
+            <span class="pill">Skipped: ${r.skipped_by_scope}</span>
+            <span class="pill">Drift: ${r.drift_events_generated}</span>
+          </td>
+          <td><div class="trace-box">${escapeHtml((r.trace || []).join('\n'))}</div></td>
+        </tr>
+      `).join('') || '<tr><td colspan="4" style="color:var(--muted)">No pipeline runs recorded yet.</td></tr>';
+
+      // Hostname selector for Exposure scan
+      const sel = document.getElementById('scanHostnameSelect');
+      sel.innerHTML = currentState.assets.map(a => `<option value="${escapeHtml(a.hostname)}">${escapeHtml(a.hostname)}</option>`).join('');
+
+      // Nuclei templates table
+      const tplBody = document.getElementById('nucleiTemplatesBody');
+      const templates = currentState.nuclei_templates || [];
+      tplBody.innerHTML = templates.map(t => `
+        <tr>
+          <td><input type="checkbox" class="nuclei-tpl-cb" value="${escapeHtml(t.id)}" checked /></td>
+          <td><strong>${escapeHtml(t.id)}</strong><br><small style="color:var(--muted)">${escapeHtml(t.name)}</small></td>
+          <td><span class="badge sev-${t.severity}">${escapeHtml(t.severity)}</span></td>
+          <td>${t.cve_id ? `<span class="pill">${escapeHtml(t.cve_id)}</span>` : ''}${(t.tags || []).map(tag => `<span class="pill">${escapeHtml(tag)}</span>`).join('') || '—'}</td>
+          <td><span class="pill">${t.request_count || 1} HTTP</span></td>
+          <td><button onclick="deleteNucleiTemplate('${escapeHtml(t.id)}')">Delete</button></td>
+        </tr>
+      `).join('') || '<tr><td colspan="6" style="color:var(--muted)">No Nuclei YAML templates imported yet.</td></tr>';
+
+      renderNucleiTargetsGrid();
+
+      // Changes table
+      const changesBody = document.getElementById('changesBody');
+      changesBody.innerHTML = currentState.change_events.map(c => `
+        <tr>
+          <td><small>${new Date(c.timestamp).toLocaleString()}</small></td>
+          <td><span class="badge sev-${c.severity}">${escapeHtml(c.severity)}</span></td>
+          <td><span class="pill">${escapeHtml(c.change_type)}</span></td>
+          <td><strong>${escapeHtml(c.hostname)}</strong></td>
+          <td>${escapeHtml(c.summary)}<br><small style="color:var(--muted)">${escapeHtml(c.details)}</small></td>
+        </tr>
+      `).join('');
+
+      renderFindingsTable();
+    }
+
+    function parseScopeInputs() {
+      const rawBl = document.getElementById('scopeBlacklist').value.trim();
+      const blacklist_patterns = rawBl ? rawBl.split(',').map(s => s.trim()).filter(Boolean) : [];
+      const allow_private_ips = document.getElementById('scopeAllowPrivate').checked;
+      const max_depth = parseInt(document.getElementById('scopeMaxDepth').value, 10) || 2;
+      return { blacklist_patterns, allow_private_ips, max_depth };
+    }
+
+    async function saveScope() {
+      const scope = parseScopeInputs();
+      const res = await fetch('/api/scope', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(scope)
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || 'Invalid scope configuration');
+      currentState = data;
+      render();
+      showToast('Scope & regex blacklist saved to JSON.');
+    }
+
+    async function runPipeline() {
+      const domain = document.getElementById('pipelineDomain').value.trim();
+      if (!domain) return showToast('Enter a target domain first.');
+      const preset = document.getElementById('pipelinePreset').value;
+      const discovery_mode = document.getElementById('pipelineMode').value;
+      const rawWl = document.getElementById('pipelineWordlist').value.trim();
+      const wordlist = rawWl ? rawWl.split(',').map(s => s.trim()).filter(Boolean) : null;
+      const scope = parseScopeInputs();
+      showToast(`Running Event-Bus pipeline (${preset} · ${discovery_mode})...`);
+      const res = await fetch('/api/pipeline/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          domain,
+          preset,
+          discovery_mode,
+          wordlist,
+          blacklist_patterns: scope.blacklist_patterns,
+          allow_private_ips: scope.allow_private_ips,
+          max_depth: scope.max_depth
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || 'Pipeline execution failed');
+      currentState = data;
+      render();
+      showToast('Event-Bus pipeline completed and saved to JSON.');
+    }
+
+    async function createBaseline() {
+      const label = document.getElementById('baselineLabel').value.trim() || null;
+      const res = await fetch('/api/monitoring/baseline', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label })
+      });
+      currentState = await res.json();
+      render();
+      showToast('Baseline snapshot captured and saved.');
+    }
+
+    async function runDriftCheck() {
+      const res = await fetch('/api/monitoring/drift', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || 'Drift check failed');
+      currentState = data;
+      render();
+      showToast('Drift check completed.');
+    }
+
+    async function runExposureScan() {
+      const hostname = document.getElementById('scanHostnameSelect').value;
+      if (!hostname) return showToast('No asset selected.');
+      const rawPorts = document.getElementById('scanPorts').value.trim();
+      const ports = rawPorts ? rawPorts.split(',').map(p => parseInt(p.trim(), 10)).filter(n => !isNaN(n)) : null;
+      showToast('Scanning ports & exposures on ' + hostname + '...');
+      const res = await fetch('/api/exposure/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hostname, ports })
+      });
+      currentState = await res.json();
+      render();
+      showToast('Exposure scan finished and saved.');
+    }
+
+    async function updateFindingStatus(id, status) {
+      const res = await fetch('/api/findings/' + encodeURIComponent(id), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status })
+      });
+      currentState = await res.json();
+      render();
+      showToast('Finding status updated.');
+    }
+
+    async function saveJson() {
+      await fetch('/api/state/save', { method: 'POST' });
+      showToast('State saved to easm_state.json.');
+    }
+
+    async function reloadJson() {
+      const res = await fetch('/api/state/reload', { method: 'POST' });
+      currentState = await res.json();
+      render();
+      showToast('State reloaded from easm_state.json.');
+    }
+
+    function exportJson() {
+      if (!currentState) return;
+      const blob = new Blob([JSON.stringify(currentState, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'easm_state.json';
+      a.click();
+    }
+
+    async function importJson(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const res = await fetch('/api/state/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(parsed)
+      });
+      if (res.ok) {
+        currentState = await res.json();
+        render();
+        showToast('JSON imported and saved.');
+      } else {
+        showToast('Invalid EASM JSON file.');
+      }
+      event.target.value = '';
+    }
+
+    function loadSampleNucleiYaml() {
+      document.getElementById('nucleiYamlInput').value = `id: CVE-2024-3400-panos-check
+info:
+  name: Palo Alto PAN-OS GlobalProtect Exposure Check
+  author: rust-easm
+  severity: critical
+  description: Checks for exposed GlobalProtect portal endpoint associated with CVE-2024-3400.
+  remediation: Upgrade PAN-OS to a patched release and restrict GlobalProtect management exposure.
+  tags: cve,cve2024,panos,kev
+  classification:
+    cve-id: CVE-2024-3400
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/global-protect/login.esp"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+      - type: word
+        words:
+          - "GlobalProtect"`;
+    }
+
+    async function importNucleiFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const text = await file.text();
+      document.getElementById('nucleiYamlInput').value = text;
+      event.target.value = '';
+      await importNucleiYaml();
+    }
+
+    async function importNucleiYaml() {
+      const yaml_content = document.getElementById('nucleiYamlInput').value.trim();
+      if (!yaml_content) return showToast('Paste or upload a Nuclei YAML template first.');
+      const res = await fetch('/api/nuclei/templates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ yaml_content })
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || 'Failed to parse Nuclei YAML');
+      currentState = data.state;
+      render();
+      showToast(`Imported ${data.imported} Nuclei template(s) and saved to JSON.`);
+    }
+
+    async function deleteNucleiTemplate(id) {
+      const res = await fetch('/api/nuclei/templates/' + encodeURIComponent(id), { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || 'Failed to delete template');
+      currentState = data;
+      render();
+      showToast(`Deleted template ${id}.`);
+    }
+
+    function selectAllNucleiTargets(checked) {
+      document.querySelectorAll('.nuclei-target-cb').forEach(cb => { cb.checked = checked; });
+    }
+
+    async function runNucleiScan() {
+      const template_ids = Array.from(document.querySelectorAll('.nuclei-tpl-cb:checked')).map(cb => cb.value);
+      if (template_ids.length === 0) return showToast('Select at least one Nuclei template.');
+
+      const checkedTargets = Array.from(document.querySelectorAll('.nuclei-target-cb:checked')).map(cb => cb.value);
+      const rawExtra = document.getElementById('nucleiCustomTargets').value.trim();
+      const extraTargets = rawExtra ? rawExtra.split(',').map(s => s.trim()).filter(Boolean) : [];
+      const targets = Array.from(new Set([...checkedTargets, ...extraTargets]));
+      if (targets.length === 0) return showToast('Select or enter at least one target domain/subdomain.');
+
+      showToast(`Running ${template_ids.length} Nuclei template(s) against ${targets.length} target(s)...`);
+      const res = await fetch('/api/nuclei/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ template_ids, targets })
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || 'Nuclei scan failed');
+      currentState = data.state;
+      render();
+      const s = data.summary;
+      showToast(`Nuclei scan complete: ${s.matches_found} match(es) across ${s.targets_scanned} target(s).`);
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function getFindingTemplateId(f) {
+      if (f.template_id) return f.template_id;
+      const match = (f.title || '').match(/^\[Nuclei:\s*([^\]]+)\]/);
+      return match ? match[1].trim() : null;
+    }
+
+    function getSubdomainCluster(hostname, rootDomain) {
+      if (!hostname || !rootDomain || hostname === rootDomain) return null;
+      const prefix = hostname.slice(0, hostname.length - rootDomain.length).replace(/\.$/, '');
+      if (!prefix) return null;
+      const firstToken = prefix.split('.')[0].split('-')[0].toLowerCase();
+      return firstToken || null;
+    }
+
+    function populateFilterDropdowns() {
+      if (!currentState) return;
+      const apexSet = new Set(currentState.target_domains || []);
+      const clusterCounts = {};
+      for (const a of currentState.assets || []) {
+        if (a.root_domain) apexSet.add(a.root_domain);
+        const cluster = getSubdomainCluster(a.hostname, a.root_domain);
+        if (cluster) clusterCounts[cluster] = (clusterCounts[cluster] || 0) + 1;
+      }
+      const apexList = Array.from(apexSet).sort();
+
+      const apexSel = document.getElementById('filterApexDomain');
+      const prevApex = apexSel.value;
+      apexSel.innerHTML = '<option value="">All Apex Domains</option>' +
+        apexList.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+      if (apexList.includes(prevApex)) apexSel.value = prevApex;
+
+      const targetApexSel = document.getElementById('nucleiTargetApexFilter');
+      const prevTargetApex = targetApexSel.value;
+      targetApexSel.innerHTML = '<option value="">All Apex Domains</option>' +
+        apexList.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+      if (apexList.includes(prevTargetApex)) targetApexSel.value = prevTargetApex;
+
+      const clusterSel = document.getElementById('filterSubdomainCluster');
+      const prevCluster = clusterSel.value;
+      const clusters = Object.keys(clusterCounts).sort();
+      clusterSel.innerHTML =
+        '<option value="">All Subdomain Clusters</option>' +
+        '<option value="__apex_only__">Apex Domains Only</option>' +
+        clusters.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}* (${clusterCounts[c]})</option>`).join('');
+      if (prevCluster === '__apex_only__' || clusters.includes(prevCluster)) {
+        clusterSel.value = prevCluster;
+      }
+
+      const tplSet = new Set((currentState.nuclei_templates || []).map(t => t.id));
+      for (const f of currentState.findings || []) {
+        const tid = getFindingTemplateId(f);
+        if (tid) tplSet.add(tid);
+      }
+      const tplList = Array.from(tplSet).sort();
+      const tplSel = document.getElementById('filterFindingTemplate');
+      const prevTpl = tplSel.value;
+      tplSel.innerHTML =
+        '<option value="">All Findings (Nuclei + Port/Config)</option>' +
+        '<option value="__all_nuclei__">All Nuclei Templates</option>' +
+        '<option value="__non_nuclei__">Non-Nuclei Findings Only</option>' +
+        tplList.map(id => `<option value="${escapeHtml(id)}">Nuclei: ${escapeHtml(id)}</option>`).join('');
+      if (prevTpl === '__all_nuclei__' || prevTpl === '__non_nuclei__' || tplList.includes(prevTpl)) {
+        tplSel.value = prevTpl;
+      }
+    }
+
+    function renderAssetsTable() {
+      if (!currentState) return;
+      const apex = document.getElementById('filterApexDomain').value;
+      const cluster = document.getElementById('filterSubdomainCluster').value;
+      const rawSearch = document.getElementById('filterSubdomainSearch').value.trim().toLowerCase();
+      const keywords = rawSearch ? rawSearch.split(',').map(s => s.trim()).filter(Boolean) : [];
+
+      const allAssets = currentState.assets || [];
+      const filtered = allAssets.filter(a => {
+        if (apex && a.root_domain !== apex) return false;
+        if (cluster === '__apex_only__') {
+          if (a.hostname !== a.root_domain) return false;
+        } else if (cluster) {
+          const c = getSubdomainCluster(a.hostname, a.root_domain);
+          if (c !== cluster) return false;
+        }
+        if (keywords.length > 0) {
+          const host = (a.hostname || '').toLowerCase();
+          if (!keywords.some(k => host.includes(k))) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('assetsFilterCount').textContent = `${filtered.length} / ${allAssets.length} assets`;
+      const assetsBody = document.getElementById('assetsBody');
+      assetsBody.innerHTML = filtered.map(a => `
+        <tr>
+          <td><strong>${escapeHtml(a.hostname)}</strong><br><small style="color:var(--muted)">${escapeHtml(a.root_domain)}</small></td>
+          <td><span class="pill">${escapeHtml(a.asset_type)}</span></td>
+          <td>${(a.ip_addresses || []).map(ip => `<span class="pill">${escapeHtml(ip)}</span>`).join('') || '—'}</td>
+          <td>${(a.open_ports || []).map(p => `<span class="pill">${p}/tcp</span>`).join('') || '—'}</td>
+          <td>${a.http_status ? `<span class="pill">HTTP ${a.http_status}</span>` : ''}${(a.technologies || []).map(t => `<span class="pill">${escapeHtml(t)}</span>`).join('')}</td>
+          <td>${a.tls ? `<span class="pill">Grade ${escapeHtml(a.tls.grade)}</span> ${escapeHtml(a.tls.protocol)} (${a.tls.days_remaining}d)` : '—'}</td>
+          <td>${(a.discovery_sources || []).map(s => `<span class="pill">${escapeHtml(s)}</span>`).join('') || '—'}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="7" style="color:var(--muted)">No assets match the current filters.</td></tr>';
+    }
+
+    function clearDiscoveryFilters() {
+      document.getElementById('filterApexDomain').value = '';
+      document.getElementById('filterSubdomainCluster').value = '';
+      document.getElementById('filterSubdomainSearch').value = '';
+      renderAssetsTable();
+    }
+
+    function renderNucleiTargetsGrid() {
+      if (!currentState) return;
+      const apex = document.getElementById('nucleiTargetApexFilter').value;
+      const rawSearch = document.getElementById('nucleiTargetSearchFilter').value.trim().toLowerCase();
+      const keywords = rawSearch ? rawSearch.split(',').map(s => s.trim()).filter(Boolean) : [];
+      const previouslyChecked = new Set(
+        Array.from(document.querySelectorAll('.nuclei-target-cb:checked')).map(cb => cb.value)
+      );
+
+      const filtered = (currentState.assets || []).filter(a => {
+        if (apex && a.root_domain !== apex) return false;
+        if (keywords.length > 0) {
+          const host = (a.hostname || '').toLowerCase();
+          if (!keywords.some(k => host.includes(k))) return false;
+        }
+        return true;
+      });
+
+      const targetsGrid = document.getElementById('nucleiTargetsGrid');
+      targetsGrid.innerHTML = filtered.map(a => `
+        <label class="target-item">
+          <input type="checkbox" class="nuclei-target-cb" value="${escapeHtml(a.hostname)}" ${previouslyChecked.has(a.hostname) ? 'checked' : ''} />
+          <span>${escapeHtml(a.hostname)}</span>
+        </label>
+      `).join('') || '<span style="color:var(--muted); font-size:0.82rem">No matching assets in inventory.</span>';
+    }
+
+    function renderFindingsTable() {
+      if (!currentState) return;
+      const tplFilter = document.getElementById('filterFindingTemplate').value;
+      const sevFilter = document.getElementById('filterFindingSeverity').value;
+      const search = document.getElementById('filterFindingSearch').value.trim().toLowerCase();
+
+      const allFindings = currentState.findings || [];
+      const filtered = allFindings.filter(f => {
+        const tid = getFindingTemplateId(f);
+        if (tplFilter === '__all_nuclei__' && !tid) return false;
+        if (tplFilter === '__non_nuclei__' && tid) return false;
+        if (tplFilter && tplFilter !== '__all_nuclei__' && tplFilter !== '__non_nuclei__' && tid !== tplFilter) return false;
+        if (sevFilter && f.severity !== sevFilter) return false;
+        if (search) {
+          const hay = `${f.asset_hostname} ${f.title} ${f.cve_id || ''} ${tid || ''} ${f.evidence}`.toLowerCase();
+          if (!hay.includes(search)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('findingsFilterCount').textContent = `${filtered.length} / ${allFindings.length} findings`;
+      const findingsBody = document.getElementById('findingsBody');
+      findingsBody.innerHTML = filtered.map(f => {
+        const tid = getFindingTemplateId(f);
+        return `
+          <tr>
+            <td><span class="badge sev-${f.severity}">${escapeHtml(f.severity)}</span>${f.cvss_score ? `<br><small>CVSS ${f.cvss_score}</small>` : ''}</td>
+            <td><strong>${escapeHtml(f.asset_hostname)}</strong></td>
+            <td>${escapeHtml(f.title)} ${tid ? `<span class="pill">Template: ${escapeHtml(tid)}</span>` : ''} ${f.cve_id ? `<span class="pill">${escapeHtml(f.cve_id)}</span>` : ''}</td>
+            <td><small>${escapeHtml(f.evidence)}</small><br><small style="color:var(--accent)">Fix: ${escapeHtml(f.remediation)}</small></td>
+            <td>
+              <select onchange="updateFindingStatus('${escapeHtml(f.id)}', this.value)" style="min-width:110px">
+                <option value="open" ${f.status === 'open' ? 'selected' : ''}>open</option>
+                <option value="resolved" ${f.status === 'resolved' ? 'selected' : ''}>resolved</option>
+                <option value="accepted" ${f.status === 'accepted' ? 'selected' : ''}>accepted</option>
+              </select>
+            </td>
+          </tr>
+        `;
+      }).join('') || '<tr><td colspan="5" style="color:var(--muted)">No findings match the current filters.</td></tr>';
+    }
+
+    function clearFindingsFilters() {
+      document.getElementById('filterFindingTemplate').value = '';
+      document.getElementById('filterFindingSeverity').value = '';
+      document.getElementById('filterFindingSearch').value = '';
+      renderFindingsTable();
+    }
+
+    fetchState();
+  </script>
+</body>
+</html>
