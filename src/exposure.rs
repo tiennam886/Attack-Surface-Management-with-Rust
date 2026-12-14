@@ -53,11 +53,20 @@ pub async fn scan_asset_exposures(
         .build()
         .unwrap_or_else(|_| Client::new());
 
-    if open_ports.contains(&80) || open_ports.contains(&443) || open_ports.contains(&8080) {
-        let scheme = if open_ports.contains(&443) { "https" } else { "http" };
+    if open_ports.contains(&80)
+        || open_ports.contains(&443)
+        || open_ports.contains(&8080)
+        || open_ports.contains(&8443)
+    {
+        let scheme = if open_ports.contains(&443) || open_ports.contains(&8443) {
+            "https"
+        } else {
+            "http"
+        };
         let url = format!("{scheme}://{hostname}");
         if let Ok(resp) = client.get(&url).send().await {
             let headers = resp.headers();
+            // 1. HSTS check (HTTPS only)
             if scheme == "https" && !headers.contains_key("strict-transport-security") {
                 findings.push(ExposureFinding {
                     id: Uuid::new_v4().to_string(),
@@ -74,7 +83,13 @@ pub async fn scan_asset_exposures(
                     status: "open".to_string(),
                 });
             }
-            if !headers.contains_key("content-security-policy") {
+
+            // 2. Content-Security-Policy (CSP) check
+            let csp_value = headers
+                .get("content-security-policy")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("");
+            if csp_value.is_empty() {
                 findings.push(ExposureFinding {
                     id: Uuid::new_v4().to_string(),
                     asset_hostname: hostname.to_string(),
@@ -89,6 +104,45 @@ pub async fn scan_asset_exposures(
                     detected_at: now,
                     status: "open".to_string(),
                 });
+            }
+
+            // 3. Anti-Clickjacking check (X-Frame-Options or CSP frame-ancestors)
+            let xfo_value = headers
+                .get("x-frame-options")
+                .and_then(|v| v.to_str().ok())
+                .map(|s| s.trim().to_ascii_uppercase())
+                .unwrap_or_default();
+            let has_valid_xfo = xfo_value == "DENY" || xfo_value == "SAMEORIGIN";
+            let csp_lower = csp_value.to_ascii_lowercase();
+            let has_frame_ancestors = csp_lower.contains("frame-ancestors")
+                && !csp_lower.contains("frame-ancestors *");
+
+            if !has_valid_xfo && !has_frame_ancestors {
+                findings.push(ExposureFinding {
+                    id: Uuid::new_v4().to_string(),
+                    asset_hostname: hostname.to_string(),
+                    category: FindingCategory::Misconfiguration,
+                    severity: Severity::Medium,
+                    title: "Missing Clickjacking Protection (X-Frame-Options / CSP frame-ancestors)".to_string(),
+                    template_id: None,
+                    cve_id: None,
+                    cvss_score: Some(4.3),
+                    evidence: format!(
+                        "Response from {url} lacks valid X-Frame-Options (DENY/SAMEORIGIN) and CSP frame-ancestors directive"
+                    ),
+                    remediation: "Set 'X-Frame-Options: DENY' (or SAMEORIGIN) and add 'frame-ancestors' to Content-Security-Policy.".to_string(),
+                    detected_at: now,
+                    status: "open".to_string(),
+                });
+            }
+
+            // 4. Cookie Security Attributes check (HttpOnly, Secure, SameSite)
+            for cookie_header in headers.get_all(reqwest::header::SET_COOKIE) {
+                if let Ok(raw_cookie) = cookie_header.to_str() {
+                    if let Some(finding) = inspect_set_cookie(hostname, &url, scheme, raw_cookie, now) {
+                        findings.push(finding);
+                    }
+                }
             }
         }
     }
@@ -173,4 +227,83 @@ fn classify_risky_port(
         )),
         _ => None,
     }
+}
+
+fn inspect_set_cookie(
+    hostname: &str,
+    url: &str,
+    scheme: &str,
+    raw_cookie: &str,
+    detected_at: chrono::DateTime<Utc>,
+) -> Option<ExposureFinding> {
+    let mut parts = raw_cookie.split(';').map(|p| p.trim());
+    let name_val = parts.next().unwrap_or("");
+    let cookie_name = name_val
+        .split('=')
+        .next()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("<unnamed>");
+
+    let mut has_httponly = false;
+    let mut has_secure = false;
+    let mut samesite_val: Option<String> = None;
+
+    for attr in parts {
+        let lower = attr.to_ascii_lowercase();
+        if lower == "httponly" {
+            has_httponly = true;
+        } else if lower == "secure" {
+            has_secure = true;
+        } else if let Some(val) = lower.strip_prefix("samesite=") {
+            samesite_val = Some(val.trim().to_string());
+        }
+    }
+
+    let mut missing = Vec::new();
+    if !has_httponly {
+        missing.push("HttpOnly");
+    }
+    if !has_secure {
+        missing.push("Secure");
+    }
+    match samesite_val.as_deref() {
+        None => missing.push("SameSite"),
+        Some("none") if !has_secure => {
+            missing.push("Secure (required for SameSite=None)");
+        }
+        _ => {}
+    }
+
+    if missing.is_empty() {
+        return None;
+    }
+
+    let severity = if !has_httponly || (scheme == "https" && !has_secure) {
+        Severity::Medium
+    } else {
+        Severity::Low
+    };
+    let cvss = if severity == Severity::Medium { 5.0 } else { 3.5 };
+
+    Some(ExposureFinding {
+        id: Uuid::new_v4().to_string(),
+        asset_hostname: hostname.to_string(),
+        category: FindingCategory::Misconfiguration,
+        severity,
+        title: format!(
+            "Insecure Cookie Attributes on '{cookie_name}' (Missing: {})",
+            missing.join(", ")
+        ),
+        template_id: None,
+        cve_id: None,
+        cvss_score: Some(cvss),
+        evidence: format!(
+            "Set-Cookie header for '{cookie_name}' from {url} is missing: {}",
+            missing.join(", ")
+        ),
+        remediation: "Set 'HttpOnly; Secure; SameSite=Lax' (or 'SameSite=Strict') on sensitive cookies.".to_string(),
+        detected_at,
+        status: "open".to_string(),
+    })
 }
