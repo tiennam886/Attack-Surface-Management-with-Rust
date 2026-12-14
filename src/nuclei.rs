@@ -371,12 +371,14 @@ async fn execute_template_on_target(
 
                 if let Ok(resp) = builder.send().await {
                     let status = resp.status().as_u16();
-                    let header_str = resp
+                    let http_version = format!("{:?}", resp.version());
+                    let mut header_str = resp
                         .headers()
                         .iter()
                         .map(|(k, v)| format!("{}: {}", k.as_str(), v.to_str().unwrap_or("")))
                         .collect::<Vec<_>>()
                         .join("\n");
+                    header_str.push_str(&format!("\nx-http-protocol: {http_version}"));
                     let body_text = resp.text().await.unwrap_or_default();
 
                     if evaluate_matchers(
